@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,6 +70,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutriforma.app.R
 import com.nutriforma.app.ui.MotivationBanner
+import com.nutriforma.app.ui.NextWeekEmptyState
+import com.nutriforma.app.ui.WeekSelector
+import com.nutriforma.app.ui.WeekSelectorUi
+import com.nutriforma.app.ui.WeekTab
 import com.nutriforma.app.ui.RefreshTodayEffect
 import com.nutriforma.app.domain.model.ComplianceStatus
 import com.nutriforma.app.ui.food.FoodIconImage
@@ -82,6 +87,7 @@ fun DietaScreen(viewModel: DietaViewModel, modifier: Modifier = Modifier) {
     RefreshTodayEffect(viewModel::refreshToday)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val overlay by viewModel.overlayState.collectAsStateWithLifecycle()
+    val weekSelector by viewModel.weekSelector.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -90,10 +96,13 @@ fun DietaScreen(viewModel: DietaViewModel, modifier: Modifier = Modifier) {
 
     DietaScaffold(
         state = state,
+        weekSelector = weekSelector,
         isBusy = overlay.isBusy,
         snackbarHost = snackbarHost,
         onGenerate = viewModel::requestRegenerate,
         onRetry = viewModel::ensurePlan,
+        onSelectWeek = viewModel::selectWeek,
+        onGenerateNextWeek = viewModel::generateNextWeek,
         onSelectDay = viewModel::selectDay,
         onTurnoLungo = viewModel::setTurnoLungo,
         onPranzoLibero = viewModel::setPranzoLibero,
@@ -122,10 +131,13 @@ fun DietaScreen(viewModel: DietaViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun DietaScaffold(
     state: DietaUiState,
+    weekSelector: WeekSelectorUi,
     isBusy: Boolean,
     snackbarHost: SnackbarHostState,
     onGenerate: () -> Unit,
     onRetry: () -> Unit,
+    onSelectWeek: (WeekTab) -> Unit,
+    onGenerateNextWeek: () -> Unit,
     onSelectDay: (Int) -> Unit,
     onTurnoLungo: (Int, Boolean) -> Unit,
     onPranzoLibero: (Long, Boolean) -> Unit,
@@ -168,40 +180,53 @@ private fun DietaScaffold(
             )
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (state) {
-                DietaUiState.Loading -> Column(
-                    Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    CircularProgressIndicator()
-                    Text(
-                        stringResource(R.string.dieta_loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 16.dp),
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            WeekSelector(
+                selector = weekSelector,
+                enabled = !isBusy,
+                onSelect = onSelectWeek,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (state) {
+                    DietaUiState.Loading -> Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            stringResource(R.string.dieta_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
+                    is DietaUiState.Error -> Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(state.message, style = MaterialTheme.typography.bodyLarge)
+                        Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
+                    is DietaUiState.NextWeekMissing -> NextWeekEmptyState(
+                        body = stringResource(R.string.dieta_next_week_empty_body, state.rangeText),
+                        isBusy = isBusy,
+                        onGenerate = onGenerateNextWeek,
+                    )
+                    is DietaUiState.Ready -> DietaContentList(
+                        content = state.content,
+                        onSelectDay = onSelectDay,
+                        onTurnoLungo = onTurnoLungo,
+                        onPranzoLibero = onPranzoLibero,
+                        onCompleted = onCompleted,
+                        onChange = onChange,
                     )
                 }
-                is DietaUiState.Error -> Column(
-                    Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(state.message, style = MaterialTheme.typography.bodyLarge)
-                    Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
-                        Text(stringResource(R.string.action_retry))
-                    }
-                }
-                is DietaUiState.Ready -> DietaContentList(
-                    content = state.content,
-                    onSelectDay = onSelectDay,
-                    onTurnoLungo = onTurnoLungo,
-                    onPranzoLibero = onPranzoLibero,
-                    onCompleted = onCompleted,
-                    onChange = onChange,
-                )
+                if (isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            if (isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
 }
@@ -460,21 +485,26 @@ private fun MealCard(meal: MealCardUi, onCompleted: (Boolean) -> Unit, onChange:
                 FlowBadges(listOf(meal.kcalBadge) + meal.macroBadges)
             }
 
-            if (!meal.isMerged) {
+            if (!meal.isMerged && (meal.canComplete || meal.canSwap)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .toggleable(value = meal.isCompleted, role = Role.Checkbox, onValueChange = onCompleted),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = meal.isCompleted, onCheckedChange = null)
-                        Text(
-                            stringResource(R.string.dieta_completed),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
+                    if (meal.canComplete) {
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .toggleable(value = meal.isCompleted, role = Role.Checkbox, onValueChange = onCompleted),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = meal.isCompleted, onCheckedChange = null)
+                            Text(
+                                stringResource(R.string.dieta_completed),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    } else {
+                        // Giorno futuro: niente spunta, il pulsante "Cambia" resta a destra.
+                        Spacer(Modifier.weight(1f))
                     }
                     if (meal.canSwap) {
                         val changeDescription = stringResource(R.string.dieta_change_description, meal.title)

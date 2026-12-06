@@ -312,6 +312,60 @@ class BackupTest {
     }
 
     @Test
+    fun currentAndNextWeekRoundTripWithTheirOwnChecks() = runBlocking {
+        f.seedFoods()
+        val nextMonday = currentMonday.plusWeeks(1)
+        val current = f.planRepository.getOrCreateWeek(currentMonday)
+        val next = f.planRepository.getOrCreateWeek(nextMonday)
+        val currentFood = current.meals.first().components.first().foodId
+        val nextFood = next.meals.last().components.first().foodId
+        f.checkDao.upsert(ShoppingCheckEntity(current.id, currentFood, true, 1))
+        f.checkDao.upsert(ShoppingCheckEntity(next.id, nextFood, true, 2))
+        val doneMeal = current.meals.first().id
+        f.completionRepository.setCompleted(doneMeal, true)
+        f.extrasRepository.add("Detersivo")
+
+        val file = BackupCodec.decode(BackupCodec.encode(appLikeService().buildBackup()))
+        assertEquals(1, file.schemaVersion)
+        assertEquals(setOf(current.id, next.id), file.weeklyPlans.map { it.id }.toSet())
+        assertEquals(70, file.weeklyPlans.sumOf { it.meals.size })
+
+        // "Nuovo telefono": stato locale diverso che il ripristino sostituisce.
+        f.checkDao.upsert(ShoppingCheckEntity(next.id, currentFood, true, 3))
+        f.completionRepository.replaceAll(setOf(9999L))
+        f.extrasRepository.replaceAll(listOf(ShoppingExtra("altro", "Da scartare")))
+
+        val result = appLikeService().restore(file)
+
+        assertTrue(result.warnings.isEmpty())
+        assertEquals(setOf(current.id, next.id), f.planDao.getAll().map { it.id }.toSet())
+        val checks = f.checkDao.getAll().groupBy({ it.planId }, { it.foodId })
+        assertEquals(listOf(currentFood), checks[current.id])
+        assertEquals("ogni settimana ritrova solo le sue spunte", listOf(nextFood), checks[next.id])
+        assertEquals(setOf(doneMeal), f.completionRepository.current())
+        assertEquals(listOf("Detersivo"), f.extrasRepository.current().map { it.name })
+        assertEquals(next.meals, f.planRepository.findWeek(nextMonday)!!.meals)
+        assertEquals("la settimana corrente non viene duplicata", current.id, f.planRepository.findWeek(currentMonday)!!.id)
+    }
+
+    @Test
+    fun nextWeekFromABackupBecomesTheCurrentWeekWhenRestoredAfterMonday() = runBlocking {
+        f.seedFoods()
+        val nextMonday = currentMonday.plusWeeks(1)
+        f.planRepository.getOrCreateWeek(currentMonday)
+        val next = f.planRepository.getOrCreateWeek(nextMonday)
+        val file = appLikeService().buildBackup()
+
+        clock.current = Instant.parse("2026-11-24T08:00:00Z")
+        appLikeService().restore(file)
+
+        assertEquals(1, weekEnsured)
+        assertEquals("la settimana preparata è ora quella in corso", next.id, f.planDao.getByWeekStart(nextMonday.toEpochDay())!!.id)
+        assertEquals(2, f.planDao.getAll().size)
+        assertNull("la settimana successiva non si crea da sola", f.planRepository.findWeek(nextMonday.plusWeeks(1)))
+    }
+
+    @Test
     fun restoreOfAnEmptyBackupStillLeavesAUsableWeek() = runBlocking {
         f.seedFoods()
         seedData()

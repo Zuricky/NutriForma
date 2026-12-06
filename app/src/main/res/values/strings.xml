@@ -27,12 +27,18 @@
     <string name="dieta_completed">Completato</string>
     <string name="dieta_change">Cambia</string>
     <string name="dieta_change_description">Cambia %1$s</string>
+    <string name="week_selector_description">Seleziona la settimana</string>
+    <string name="week_current">Questa settimana</string>
+    <string name="week_next">Prossima settimana</string>
+    <string name="next_week_empty_title">La prossima settimana non è ancora pronta</string>
+    <string name="dieta_next_week_empty_body">Settimana %1$s: preparala in anticipo per organizzare spesa e pasti. Potrai sempre cambiare i singoli pasti.</string>
+    <string name="next_week_generate">Genera prossima settimana</string>
 
     <!-- Spesa -->
     <string name="spesa_title">Spesa</string>
     <string name="spesa_clear_all">Svuota tutto</string>
     <string name="spesa_clear_dialog_title">Svuotare la lista?</string>
-    <string name="spesa_clear_dialog_body">Tutte le voci tornano in «Da comprare» e le voci aggiunte a mano vengono eliminate.</string>
+    <string name="spesa_clear_dialog_body">Le voci della settimana %1$s tornano in «Da comprare». Le voci aggiunte a mano, comuni a entrambe le settimane, vengono eliminate.</string>
     <string name="spesa_clear_confirm">Svuota</string>
     <string name="spesa_scope_week">Intera settimana</string>
     <string name="spesa_scope_days">Giorni selezionati</string>
@@ -46,6 +52,8 @@
     <string name="spesa_extra_hint">Aggiungi un extra (es. detersivo)</string>
     <string name="spesa_extra_add">Aggiungi alla lista</string>
     <string name="spesa_remove_extra">Rimuovi %1$s</string>
+    <string name="spesa_next_week_empty_body">Settimana %1$s: generala per avere subito la lista della spesa completa, da lunedì a domenica.</string>
+    <string name="spesa_next_week_scope">Lista completa della settimana, da lunedì a domenica.</string>
 
     <!-- Progressi -->
     <string name="action_save">Salva</string>
@@ -110,6 +118,7 @@
     <string name="profilo_cheat_one">1 a settimana</string>
     <string name="profilo_cheat_two">2 a settimana</string>
     <string name="profilo_cheat_hint">Il cambio vale dalla prossima settimana generata.</string>
+    <string name="profilo_cheat_regenerate_action">Rigenera ora</string>
 
     <!-- Impostazioni -->
     <string name="impostazioni_title">Impostazioni</string>

@@ -18,6 +18,9 @@ import com.nutriforma.app.domain.model.UserProfile
 import com.nutriforma.app.domain.model.WeekPlan
 import com.nutriforma.app.domain.tips.MotivationTrigger
 import com.nutriforma.app.domain.tips.MotivationalMessages
+import com.nutriforma.app.ui.WeekTab
+import com.nutriforma.app.ui.buildWeekSelector
+import com.nutriforma.app.ui.formatWeekRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -228,5 +231,53 @@ class DietaUiStateTest {
         assertEquals("10:30", timeLabel(MealSlot.META_MATTINA))
         assertEquals("17:30", timeLabel(MealSlot.META_POMERIGGIO))
         assertEquals("20:30", timeLabel(MealSlot.CENA))
+    }
+
+    // ---- Questa settimana / prossima settimana -------------------------------------------------------------
+
+    @Test
+    fun weekRangesAreWrittenTheItalianWay() {
+        assertEquals("7 – 13 dic", formatWeekRange(java.time.LocalDate.of(2026, 12, 9)))
+        assertEquals("30 nov – 6 dic", formatWeekRange(java.time.LocalDate.of(2026, 12, 6)))
+        assertEquals("28 dic – 3 gen", formatWeekRange(java.time.LocalDate.of(2027, 1, 1)))
+
+        val selector = buildWeekSelector(java.time.LocalDate.of(2026, 12, 6), WeekTab.NEXT)
+        assertEquals("30 nov – 6 dic", selector.currentRange)
+        assertEquals("7 – 13 dic", selector.nextRange)
+        assertEquals("7 – 13 dic", selector.selectedRange)
+    }
+
+    @Test
+    fun defaultDayIsTodayOnThisWeekAndMondayOnTheNext() {
+        val thursday = MONDAY.plusDays(3)
+        assertEquals(3, defaultDayIndex(WeekTab.CURRENT, thursday))
+        assertEquals(0, defaultDayIndex(WeekTab.NEXT, thursday))
+    }
+
+    @Test
+    fun onlyMealsUpToTodayCanBeTicked() {
+        val today = MONDAY.plusDays(1)
+        assertTrue(isMealCompletable(MONDAY, 0, today))
+        assertTrue(isMealCompletable(MONDAY, 1, today))
+        assertFalse(isMealCompletable(MONDAY, 2, today))
+        assertFalse(isMealCompletable(MONDAY.plusWeeks(1), 0, today))
+
+        assertTrue(content(day = 1).meals.all { it.canComplete })
+        assertTrue(content(day = 4).meals.none { it.canComplete })
+        assertTrue("cambiare resta possibile", content(day = 4).meals.any { it.canSwap })
+    }
+
+    @Test
+    fun theNextWeekHasNoTodayNoTicksAndNoCompliments() {
+        val p = plan()
+        val next = p.copy(weekStart = MONDAY.plusWeeks(1))
+        val all = p.meals.map { it.id }.toSet()
+        val c = buildDietaContent(next, TestFoods.all, profile, all, 0, today = MONDAY.plusDays(1))
+
+        assertTrue(c.isNextWeek)
+        assertTrue(c.days.none { it.isToday })
+        assertTrue(c.meals.none { it.canComplete })
+        assertNull("niente complimenti sulla prossima settimana", c.motivation)
+        assertFalse(content().isNextWeek)
     }
 }

@@ -6,7 +6,6 @@ import com.nutriforma.app.data.preferences.UserProfileRepository
 import com.nutriforma.app.data.repository.FoodRepository
 import com.nutriforma.app.data.repository.PlanRepository
 import com.nutriforma.app.domain.model.FoodItem
-import com.nutriforma.app.domain.model.dayIndex
 import com.nutriforma.app.domain.rules.ExclusionAdvisor
 import com.nutriforma.app.ui.food.FoodIcon
 import com.nutriforma.app.ui.food.FoodIcons
@@ -80,17 +79,18 @@ class EsclusioniViewModel(
         query.value = text.take(40)
     }
 
-    /** Esclude / riammette un alimento e riscrive subito i pasti da oggi in poi che lo contengono. */
+    /**
+     * Esclude / riammette un alimento e riscrive subito i pasti che lo contengono: da oggi in poi nella settimana
+     * corrente e, se è già stata generata, in tutta la prossima settimana.
+     */
     fun toggle(foodId: String) {
         appScope.launch {
             try {
                 userProfileRepository.update {
                     it.copy(dislikedFoodIds = if (foodId in it.dislikedFoodIds) it.dislikedFoodIds - foodId else it.dislikedFoodIds + foodId)
                 }
-                val today = LocalDate.now(clock)
-                val plan = planRepository.getOrCreateWeek(today)
-                val warnings = planRepository.applyExclusions(plan.id, today.dayIndex())
-                warnings.firstOrNull()?.let { messages.trySend(it.messageIt) }
+                val warnings = planRepository.applyExclusionsToUpcomingWeeks(LocalDate.now(clock))
+                warnings.forEach { messages.trySend(it.messageIt) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

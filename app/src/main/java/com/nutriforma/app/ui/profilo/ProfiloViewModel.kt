@@ -10,6 +10,7 @@ import com.nutriforma.app.domain.model.Goal
 import com.nutriforma.app.domain.model.Sesso
 import com.nutriforma.app.domain.model.SportLevel
 import com.nutriforma.app.domain.model.UserProfile
+import com.nutriforma.app.domain.model.weekStart
 import com.nutriforma.app.domain.nutrition.BmiCalculator
 import com.nutriforma.app.domain.nutrition.EnergyTargetCalculator
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,15 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 import java.time.LocalDate
 
+/** Azione offerta dalla snackbar di Profilo accanto al messaggio. */
+enum class ProfiloMessageAction {
+    /** "Rigenera ora": rigenera la settimana corrente (e la prossima, se esiste) dopo un cambio dei pasti liberi. */
+    REGENERATE_WEEKS,
+}
+
+/** Messaggio one-off (snackbar) di Profilo, in italiano, con un'eventuale azione. */
+data class ProfiloMessage(val text: String, val action: ProfiloMessageAction? = null)
+
 class ProfiloViewModel(
     private val userProfileRepository: UserProfileRepository,
     private val planRepository: PlanRepository,
@@ -43,13 +53,17 @@ class ProfiloViewModel(
 
     /** `true` dopo "Modifica" finché non si salva o si annulla (vive nel ViewModel: resta anche andando in Impostazioni e tornando). */
     private val editRequested = MutableStateFlow(false)
-    private val messages = Channel<String>(Channel.BUFFERED)
+    private val messages = Channel<ProfiloMessage>(Channel.BUFFERED)
 
     // Cambi di obiettivo / livello sportivo in sequenza non devono sovrapporsi (salvataggio + ricalcolo + eventuale ripristino).
     private val portionLock = Mutex()
 
     /** Messaggi (snackbar) one-off in italiano. */
     val events = messages.receiveAsFlow()
+
+    private fun send(text: String, action: ProfiloMessageAction? = null) {
+        messages.trySend(ProfiloMessage(text, action))
+    }
 
     val uiState: StateFlow<ProfiloUiState> = combine(
         userProfileRepository.profile,
@@ -116,7 +130,7 @@ class ProfiloViewModel(
         isUnchanged = { it.goal == goal },
         change = { it.copy(goal = goal) },
         undo = { current, previous -> current.copy(goal = previous.goal) },
-        success = "Obiettivo impostato su «${goal.labelIt}»: porzioni della settimana aggiornate.",
+        success = { weeks -> "Obiettivo impostato su «${goal.labelIt}»: ${updatedPortionsText(weeks)}" },
         failure = "Non riesco ad aggiornare le porzioni per il nuovo obiettivo.",
     )
 
@@ -124,19 +138,20 @@ class ProfiloViewModel(
         isUnchanged = { it.sportLevel == level },
         change = { it.copy(sportLevel = level) },
         undo = { current, previous -> current.copy(sportLevel = previous.sportLevel) },
-        success = "Livello sportivo impostato su «${level.labelIt}»: porzioni della settimana aggiornate.",
+        success = { weeks -> "Livello sportivo impostato su «${level.labelIt}»: ${updatedPortionsText(weeks)}" },
         failure = "Non riesco ad aggiornare le porzioni per il nuovo livello sportivo.",
     )
 
     /**
-     * Salva la scelta e poi ricalcola le quantità della settimana corrente (stessi alimenti, porzioni nuove).
-     * Se il ricalcolo fallisce la scelta torna quella di prima, così profilo e piano restano coerenti.
+     * Salva la scelta e poi ricalcola le quantità della settimana corrente e, se è già stata generata, della prossima
+     * (stessi alimenti, porzioni nuove). Se un ricalcolo fallisce la scelta torna quella di prima e le settimane già
+     * ricalcolate vengono riportate alle porzioni precedenti, così profilo e piani restano coerenti.
      */
     private fun changePortions(
         isUnchanged: (UserProfile) -> Boolean,
         change: (UserProfile) -> UserProfile,
         undo: (current: UserProfile, previous: UserProfile) -> UserProfile,
-        success: String,
+        success: (weeks: Int) -> String,
         failure: String,
     ) {
         viewModelScope.launch {
@@ -145,22 +160,32 @@ class ProfiloViewModel(
                     val previous = userProfileRepository.current()
                     if (isUnchanged(previous)) return@withLock
                     userProfileRepository.update(change)
+                    val recalculated = mutableListOf<Long>()
                     try {
-                        val plan = planRepository.getOrCreateWeek(LocalDate.now(clock))
-                        planRepository.recalculatePortions(plan.id)
-                        messages.trySend(success)
+                        val today = LocalDate.now(clock)
+                        val weeks = listOfNotNull(
+                            planRepository.getOrCreateWeek(today),
+                            planRepository.findWeek(today.weekStart().plusWeeks(1)),
+                        )
+                        for (plan in weeks) {
+                            planRepository.recalculatePortions(plan.id)
+                            recalculated += plan.id
+                        }
+                        send(success(weeks.size))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         val reverted = try {
                             userProfileRepository.update { undo(it, previous) }
+                            // Le settimane già ricalcolate tornano alle porzioni della scelta precedente.
+                            recalculated.forEach { planRepository.recalculatePortions(it) }
                             true
                         } catch (r: CancellationException) {
                             throw r
                         } catch (r: Exception) {
                             false
                         }
-                        messages.trySend(
+                        send(
                             if (reverted) "$failure Ho mantenuto la scelta precedente."
                             else "$failure Le porzioni potrebbero non essere allineate: riseleziona la scelta per riprovare.",
                         )
@@ -168,16 +193,32 @@ class ProfiloViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    messages.trySend(failure)
+                    send(failure)
                 }
             }
         }
     }
 
     fun setCheatMeals(count: Int) {
+        val value = count.coerceIn(1, 2)
         launchSafely("Non riesco a salvare i pasti liberi.") {
-            userProfileRepository.update { it.copy(cheatMealsPerWeek = count.coerceIn(1, 2)) }
-            messages.trySend("Pasti liberi a settimana: ${count.coerceIn(1, 2)}. Valgono dalla prossima settimana generata.")
+            if (userProfileRepository.current().cheatMealsPerWeek.coerceIn(1, 2) == value) return@launchSafely
+            userProfileRepository.update { it.copy(cheatMealsPerWeek = value) }
+            send(
+                "Pasti liberi a settimana: $value. Valgono dalla prossima settimana generata.",
+                ProfiloMessageAction.REGENERATE_WEEKS,
+            )
+        }
+    }
+
+    /**
+     * Azione "Rigenera ora" della snackbar: rigenera la settimana corrente e, se è già stata generata, la prossima,
+     * con semi diversi così le due settimane non ripetono gli stessi pasti. Le modifiche fatte a mano vanno perse.
+     */
+    fun regenerateWeeks() {
+        launchSafely("Non riesco a rigenerare la dieta. Riprova da Dieta.") {
+            val weeks = planRepository.regenerateUpcomingWeeks(LocalDate.now(clock), clock.millis())
+            send(if (weeks > 1) "Questa settimana e la prossima sono state rigenerate." else "Settimana rigenerata.")
         }
     }
 
@@ -229,7 +270,7 @@ class ProfiloViewModel(
             val error = birth.error ?: height.error ?: weight.error
             if (error != null) {
                 draft.update { it.copy(showErrors = true) }
-                messages.trySend("$error Correggi i campi evidenziati e premi Salva.")
+                send("$error Correggi i campi evidenziati e premi Salva.")
                 return@launchSafely
             }
             val sesso = pending.sesso ?: stored.sesso
@@ -238,7 +279,7 @@ class ProfiloViewModel(
             val weightChanged = weightChanged(weight, weightText, storedWeight)
             if (!profileChanged && !weightChanged) {
                 if (draft.compareAndSet(pending, PersonalDraft())) editRequested.value = false
-                messages.trySend("Nessuna modifica da salvare.")
+                send("Nessuna modifica da salvare.")
                 return@launchSafely
             }
             // Il peso per primo: se fallisce non è stato salvato nulla e la bozza resta lì.
@@ -252,7 +293,7 @@ class ProfiloViewModel(
             }
             // Se nel frattempo l'utente ha continuato a scrivere, la nuova bozza resta (e la scheda resta in modifica).
             if (draft.compareAndSet(pending, PersonalDraft())) editRequested.value = false
-            messages.trySend("Dati personali salvati")
+            send("Dati personali salvati")
         }
     }
 
@@ -266,11 +307,14 @@ class ProfiloViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                messages.trySend(errorMessage)
+                send(errorMessage)
             }
         }
     }
 }
+
+private fun updatedPortionsText(weeks: Int): String =
+    if (weeks > 1) "porzioni di questa settimana e della prossima aggiornate." else "porzioni della settimana aggiornate."
 
 /** Nome o cognome in digitazione: niente caratteri di controllo, al massimo [MAX_NAME_LENGTH] caratteri. */
 private fun sanitizeName(text: String): String = text.filter { !it.isISOControl() }.take(MAX_NAME_LENGTH)

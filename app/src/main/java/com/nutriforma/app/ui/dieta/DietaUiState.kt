@@ -12,6 +12,7 @@ import com.nutriforma.app.domain.model.PlannedMeal
 import com.nutriforma.app.domain.model.RuleId
 import com.nutriforma.app.domain.model.UserProfile
 import com.nutriforma.app.domain.model.WeekPlan
+import com.nutriforma.app.domain.model.weekStart
 import com.nutriforma.app.domain.nutrition.NutritionCalculator
 import com.nutriforma.app.domain.nutrition.PortionFormatter
 import com.nutriforma.app.domain.rules.DietRules
@@ -19,6 +20,8 @@ import com.nutriforma.app.domain.rules.WeeklyComplianceCalculator
 import com.nutriforma.app.domain.swap.MealAlternative
 import com.nutriforma.app.domain.tips.MotivationalMessage
 import com.nutriforma.app.domain.tips.MotivationalMessages
+import com.nutriforma.app.ui.WeekTab
+import com.nutriforma.app.ui.formatWeekRange
 import com.nutriforma.app.ui.food.FoodIcon
 import com.nutriforma.app.ui.food.FoodIcons
 import java.text.NumberFormat
@@ -50,6 +53,8 @@ data class MealCardUi(
     /** "P 32 g", "C 60 g", "G 14 g". */
     val macroBadges: List<String>,
     val isCompleted: Boolean,
+    /** `false` per i pasti di giorni futuri (anche tutta la prossima settimana): la spunta non si mostra. */
+    val canComplete: Boolean = true,
     val canSwap: Boolean,
     val isFree: Boolean,
     val isMerged: Boolean,
@@ -74,12 +79,17 @@ data class DietaContent(
     val meals: List<MealCardUi>,
     /** Complimento di oggi (giornata o settimana completata); `null` se non c'è un traguardo da celebrare. */
     val motivation: MotivationalMessage? = null,
+    /** `true` se il piano mostrato è quello della settimana dopo quella di oggi. */
+    val isNextWeek: Boolean = false,
 )
 
 sealed interface DietaUiState {
     data object Loading : DietaUiState
     data class Error(val message: String) : DietaUiState
     data class Ready(val content: DietaContent) : DietaUiState
+
+    /** "Prossima settimana" scelta ma non ancora generata: si genera solo col pulsante, mai da sola. */
+    data class NextWeekMissing(val weekStart: LocalDate, val rangeText: String) : DietaUiState
 }
 
 data class SwapOptionUi(
@@ -105,6 +115,14 @@ sealed interface SwapSheetState {
 // ---- Mapping -------------------------------------------------------------------------------------------------
 
 private val itNumbers: NumberFormat get() = NumberFormat.getIntegerInstance(Locale.ITALY)
+
+/** Primo giorno visibile [tab] nella settimana: oggi per quella in corso, lunedì per la prossima. */
+fun defaultDayIndex(tab: WeekTab, today: LocalDate): Int =
+    if (tab == WeekTab.CURRENT) today.dayOfWeek.value - 1 else 0
+
+/** Un pasto si spunta come "Completato" solo dal suo giorno in poi: mai prima (giorni futuri, prossima settimana). */
+fun isMealCompletable(weekStart: LocalDate, dayIndex: Int, today: LocalDate): Boolean =
+    !weekStart.plusDays(dayIndex.toLong()).isAfter(today)
 
 /** Short pill names of the "Riepilogo Regole Settimanali" card. */
 private val PILL_NAMES = mapOf(
@@ -225,8 +243,10 @@ fun buildDietaContent(
     val used = snapshot.counts.pastiLiberi
     val canToggle = pranzo != null && (isLibero || used < quota)
 
-    // Complimenti solo per la settimana in corso: prima quella (traguardo più grande), poi la giornata di oggi.
-    val todayIndex = ChronoUnit.DAYS.between(plan.weekStart, today).toInt().takeIf { it in 0..6 }
+    // Complimenti solo per la settimana in corso (mai per la prossima): prima la settimana (traguardo più grande),
+    // poi la giornata di oggi.
+    val isCurrentWeek = plan.weekStart == today.weekStart()
+    val todayIndex = ChronoUnit.DAYS.between(plan.weekStart, today).toInt().takeIf { isCurrentWeek && it in 0..6 }
     val completable = plan.meals.filter { it.type != MealType.SPUNTINO_SALTATO }
     val motivation = if (todayIndex == null) {
         null
@@ -278,11 +298,13 @@ fun buildDietaContent(
                 kcalBadge = if (noKcal) null else formatKcal(totals.kcal),
                 macroBadges = if (noKcal) emptyList() else macroBadges(totals),
                 isCompleted = meal.id in completedMealIds,
+                canComplete = isMealCompletable(plan.weekStart, meal.dayIndex, today),
                 canSwap = !noKcal && meal.components.isNotEmpty(),
                 isFree = meal.type == MealType.PRANZO_LIBERO,
                 isMerged = meal.type == MealType.SPUNTINO_SALTATO,
             )
         },
         motivation = motivation,
+        isNextWeek = plan.weekStart.isAfter(today.weekStart()),
     )
 }

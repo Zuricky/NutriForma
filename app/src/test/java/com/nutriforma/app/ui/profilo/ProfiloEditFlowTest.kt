@@ -67,7 +67,7 @@ class ProfiloEditFlowTest {
     private suspend fun saveEverything() {
         fillAll()
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
     }
 
     private suspend fun storedMeasurements() = f.trackingRepository.observeMeasurements().first()
@@ -121,7 +121,7 @@ class ProfiloEditFlowTest {
         vm.onFirstNameChange("  Anna ")
         vm.onLastNameChange("De Luca  ")
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         assertEquals("Anna", f.profileRepository.current().firstName)
         assertEquals("De Luca", f.profileRepository.current().lastName)
     }
@@ -183,7 +183,7 @@ class ProfiloEditFlowTest {
 
         vm.savePersonal()
 
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         val state = vm.uiState.awaitValue { !it.isEditing && it.heightCm == 170 }
         assertEquals("170", state.heightText)
         assertFalse(state.personalDirty)
@@ -198,7 +198,7 @@ class ProfiloEditFlowTest {
 
         vm.savePersonal()
 
-        assertEquals("Nessuna modifica da salvare.", vm.events.nextEvent())
+        assertEquals("Nessuna modifica da salvare.", vm.events.nextEvent().text)
         assertFalse(vm.uiState.awaitValue { !it.isEditing }.isEditing)
     }
 
@@ -214,7 +214,7 @@ class ProfiloEditFlowTest {
         assertTrue(back.personalDirty)
 
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         assertEquals(171, f.profileRepository.current().heightCm)
     }
 
@@ -240,7 +240,7 @@ class ProfiloEditFlowTest {
 
         vm.onWeightChange("63,4")
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
 
         val row = storedMeasurements().single { it.date == today }
         assertEquals(63.4, row.weightKg!!, 0.0001)
@@ -260,7 +260,7 @@ class ProfiloEditFlowTest {
         vm.startEdit()
         vm.onWeightChange("78")
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
 
         val state = vm.uiState.awaitValue { it.weightKg == 78.0 && it.energyTarget != null }
         assertEquals(EnergyTargetCalculator().calculate(f.profileRepository.current(), 78.0, 2026), state.energyTarget)
@@ -297,7 +297,7 @@ class ProfiloEditFlowTest {
         vm.onWeightChange("")
         vm.onHeightChange("180")
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
 
         val rows = storedMeasurements()
         assertEquals("nessuna misura nuova", 1, rows.size)
@@ -313,7 +313,7 @@ class ProfiloEditFlowTest {
         vm.onHeightChange("180")
         vm.onWeightChange("78,0") // stesso valore scritto diversamente
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
 
         assertEquals(1, storedMeasurements().size)
         assertNull(storedMeasurements().firstOrNull { it.date == today })
@@ -328,7 +328,7 @@ class ProfiloEditFlowTest {
 
         vm.savePersonal()
 
-        val message = vm.events.nextEvent()
+        val message = vm.events.nextEvent().text
         assertTrue(message, message.startsWith("Peso non valido (tra 30 e 250 kg)."))
         val state = vm.uiState.awaitValue { it.weightError != null }
         assertNotNull(state.weightError)
@@ -340,7 +340,7 @@ class ProfiloEditFlowTest {
         vm.onWeightChange("62")
         vm.uiState.awaitValue { it.weightError == null && it.weightText == "62" }
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         assertEquals(62.0, storedMeasurements().single().weightKg!!, 0.0001)
     }
 
@@ -350,7 +350,7 @@ class ProfiloEditFlowTest {
         assertEquals("78,55", vm.uiState.awaitValue { it.weightText.isNotEmpty() }.weightText)
         vm.onWeightChange("78.5")
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         assertEquals(78.5, storedMeasurements().single().weightKg!!, 0.0001)
     }
 }

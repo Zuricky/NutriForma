@@ -9,13 +9,16 @@ import com.nutriforma.app.domain.nutrition.NutritionCalculator
 import com.nutriforma.app.domain.rules.DietRuleEngine
 import com.nutriforma.app.domain.rules.WeeklyComplianceCalculator
 import com.nutriforma.app.ui.MainDispatcherRule
+import com.nutriforma.app.ui.WeekTab
 import com.nutriforma.app.ui.awaitUntil
 import com.nutriforma.app.ui.awaitValue
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -196,5 +199,186 @@ class DietaViewModelTest {
 
         assertTrue(vm.ready { c -> c.meals.first { it.mealId == meal.mealId }.isCompleted }.meals.first { it.mealId == meal.mealId }.isCompleted)
         awaitUntil { f.changes > before }
+    }
+
+    // ---- Questa settimana / prossima settimana -------------------------------------------------------------
+
+    private suspend fun DietaViewModel.nextWeekReady(predicate: (DietaContent) -> Boolean = { true }) =
+        ready { it.isNextWeek && predicate(it) }
+
+    private suspend fun DietaViewModel.openGeneratedNextWeek(): DietaContent {
+        ready()
+        selectWeek(WeekTab.NEXT)
+        uiState.awaitValue { it is DietaUiState.NextWeekMissing }
+        generateNextWeek()
+        return nextWeekReady()
+    }
+
+    @Test
+    fun weekSelectorShowsItalianDateRanges() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        vm.ready()
+
+        val selector = vm.weekSelector.awaitValue { true }
+        assertEquals(WeekTab.CURRENT, selector.selected)
+        assertEquals("16 – 22 nov", selector.currentRange)
+        assertEquals("23 – 29 nov", selector.nextRange)
+
+        vm.selectWeek(WeekTab.NEXT)
+        assertEquals("23 – 29 nov", vm.weekSelector.awaitValue { it.selected == WeekTab.NEXT }.selectedRange)
+    }
+
+    @Test
+    fun nextWeekIsOnlyGeneratedByTheExplicitButtonAndOpensOnMonday() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        vm.ready()
+
+        vm.selectWeek(WeekTab.NEXT)
+
+        val empty = vm.uiState.awaitValue { it is DietaUiState.NextWeekMissing } as DietaUiState.NextWeekMissing
+        assertEquals(nextMonday, empty.weekStart)
+        assertEquals("23 – 29 nov", empty.rangeText)
+        assertNull("aprire la scheda non genera nulla", f.planRepository.findWeek(nextMonday))
+        assertEquals(1, f.planDao.getAll().size)
+
+        vm.generateNextWeek()
+
+        val next = vm.nextWeekReady()
+        val stored = f.planDao.getByWeekStart(nextMonday.toEpochDay())
+        assertNotNull(stored)
+        assertEquals(stored!!.id, next.planId)
+        assertEquals("si parte da lunedì", 0, next.selectedDay)
+        assertEquals(7, next.days.size)
+        assertTrue("nessun giorno della prossima settimana è oggi", next.days.none { it.isToday })
+        assertEquals(listOf(23, 24, 25, 26, 27, 28, 29), next.days.map { it.dayOfMonth })
+        assertEquals(11, next.pills.size)
+        assertTrue(next.meals.isNotEmpty())
+        assertEquals(2, f.planDao.getAll().size)
+    }
+
+    @Test
+    fun switchingBackToThisWeekSelectsTodayAgain() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        val current = vm.ready()
+        vm.openGeneratedNextWeek()
+        vm.selectDay(4)
+        vm.nextWeekReady { it.selectedDay == 4 }
+
+        vm.selectWeek(WeekTab.CURRENT)
+
+        val back = vm.ready { !it.isNextWeek }
+        assertEquals(current.planId, back.planId)
+        assertEquals("oggi è martedì", 1, back.selectedDay)
+        assertEquals(1, back.days.single { it.isToday }.dayIndex)
+    }
+
+    @Test
+    fun completionIsOnlyOfferedUpToToday() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        vm.ready()
+
+        vm.selectDay(0)
+        assertTrue("lunedì (passato)", vm.ready { it.selectedDay == 0 }.meals.filterNot { it.isMerged }.all { it.canComplete })
+        vm.selectDay(1)
+        assertTrue("martedì (oggi)", vm.ready { it.selectedDay == 1 }.meals.all { it.canComplete })
+        vm.selectDay(3)
+        val thursday = vm.ready { it.selectedDay == 3 }
+        assertTrue("giovedì (futuro): niente spunta", thursday.meals.none { it.canComplete })
+        assertTrue("ma si può ancora cambiare il pasto", thursday.meals.any { it.canSwap })
+    }
+
+    @Test
+    fun completingAFutureMealIsANoOp() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        val plan = f.planRepository.getOrCreateWeek(monday)
+        vm.ready()
+        val future = plan.meals.first { it.dayIndex == 5 }
+        val todayMeal = plan.meals.first { it.dayIndex == 1 }
+
+        vm.setCompleted(future.id, true)
+        vm.setCompleted(todayMeal.id, true)
+
+        awaitUntil { todayMeal.id in f.completionRepository.current() }
+        assertFalse(future.id in f.completionRepository.current())
+    }
+
+    @Test
+    fun nextWeekMealsCannotBeCompletedButCanBeEdited() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        val current = f.planRepository.getOrCreateWeek(monday)
+        val next = vm.openGeneratedNextWeek()
+        assertTrue(next.meals.none { it.canComplete })
+
+        val nextMeal = next.meals.first { it.canSwap }
+        vm.setCompleted(nextMeal.mealId, true)
+        val todayMeal = current.meals.first { it.dayIndex == 1 }
+        vm.setCompleted(todayMeal.id, true)
+        awaitUntil { todayMeal.id in f.completionRepository.current() }
+        assertFalse(nextMeal.mealId in f.completionRepository.current())
+
+        // Turno lungo e pasto libero agiscono sul piano della prossima settimana, non su quello corrente.
+        vm.selectDay(2)
+        vm.nextWeekReady { it.selectedDay == 2 }
+        vm.setTurnoLungo(2, true)
+        assertTrue(vm.nextWeekReady { it.isTurnoLungo }.isTurnoLungo)
+        assertTrue(f.planRepository.findWeek(monday)!!.turnoLungoDays.isEmpty())
+        val libero = f.planRepository.findWeek(nextMonday)!!.meals.first { it.type == com.nutriforma.app.domain.model.MealType.PRANZO_LIBERO }
+        vm.selectDay(libero.dayIndex)
+        assertTrue(vm.nextWeekReady { it.selectedDay == libero.dayIndex }.isPranzoLibero)
+        vm.setPranzoLibero(libero.id, false)
+        assertFalse(vm.nextWeekReady { it.selectedDay == libero.dayIndex && !it.isPranzoLibero }.isPranzoLibero)
+
+        // Cambio pasto sulla prossima settimana.
+        val meal = vm.nextWeekReady { c -> c.meals.any { it.canSwap && !it.isFree } }.meals.first { it.canSwap && !it.isFree }
+        vm.openSwap(meal.mealId, meal.title)
+        val sheet = vm.overlayState.awaitValue { it.swap is SwapSheetState.Loaded }.swap as SwapSheetState.Loaded
+        val option = sheet.options.first { it.allowed }
+        vm.applySwap(option.index)
+        awaitUntil { f.mealDao.getById(meal.mealId)!!.isUserModified }
+        assertEquals(nextMonday.toEpochDay(), f.planDao.getById(f.mealDao.getById(meal.mealId)!!.planId)!!.weekStartEpochDay)
+    }
+
+    @Test
+    fun complimentsAreNeverShownOnTheNextWeek() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        val current = f.planRepository.getOrCreateWeek(monday)
+        vm.ready()
+        current.meals.filter { it.dayIndex == 1 }.forEach { f.completionRepository.setCompleted(it.id, true) }
+        assertNotNull(vm.ready { it.motivation != null }.motivation)
+
+        val next = vm.openGeneratedNextWeek()
+
+        assertNull(next.motivation)
+        assertNull(vm.nextWeekReady().motivation)
+    }
+
+    @Test
+    fun mondayRolloverPromotesTheNextWeekAndResetsTheTab() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        val next = vm.openGeneratedNextWeek()
+        vm.setTurnoLungo(0, true)
+        vm.nextWeekReady { it.isTurnoLungo }
+        vm.selectDay(3)
+        vm.nextWeekReady { it.selectedDay == 3 }
+
+        clock.current = Instant.parse("2026-11-23T00:30:00Z")
+        vm.refreshToday()
+
+        assertEquals(WeekTab.CURRENT, vm.weekSelector.awaitValue { it.selected == WeekTab.CURRENT }.selected)
+        val promoted = vm.ready { !it.isNextWeek && it.planId == next.planId }
+        assertEquals("oggi è lunedì", 0, promoted.selectedDay)
+        assertEquals(0, promoted.days.single { it.isToday }.dayIndex)
+        assertTrue("le modifiche fatte in anticipo restano", promoted.isTurnoLungo)
+        assertTrue("i pasti di oggi ora si possono spuntare", promoted.meals.filterNot { it.isMerged }.all { it.canComplete })
+        assertEquals("nessuna settimana nuova creata", 2, f.planDao.getAll().size)
+        assertEquals("30 nov – 6 dic", vm.weekSelector.awaitValue { true }.nextRange)
     }
 }

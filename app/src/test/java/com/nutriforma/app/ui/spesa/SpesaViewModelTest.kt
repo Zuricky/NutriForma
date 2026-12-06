@@ -1,16 +1,27 @@
 package com.nutriforma.app.ui.spesa
 
+import androidx.lifecycle.SavedStateHandle
 import com.nutriforma.app.data.AppFixture
 import com.nutriforma.app.data.MutableClock
+import com.nutriforma.app.domain.nutrition.NutritionCalculator
+import com.nutriforma.app.domain.rules.DietRuleEngine
+import com.nutriforma.app.domain.rules.WeeklyComplianceCalculator
+import com.nutriforma.app.domain.shopping.DayRange
 import com.nutriforma.app.domain.shopping.ShoppingListGenerator
 import com.nutriforma.app.ui.MainDispatcherRule
+import com.nutriforma.app.ui.WeekTab
 import com.nutriforma.app.ui.awaitUntil
 import com.nutriforma.app.ui.awaitValue
+import com.nutriforma.app.ui.dieta.DietaViewModel
+import com.nutriforma.app.ui.nextEvent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -18,6 +29,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.CopyOnWriteArrayList
 
 class SpesaViewModelTest {
 
@@ -54,6 +66,11 @@ class SpesaViewModelTest {
 
     private fun SpesaUiState.Ready.keys(purchased: Boolean = false): List<String> =
         (if (purchased) content.purchased else content.toBuy).flatMap { s -> s.rows.map { it.key } }
+
+    private fun SpesaUiState.Ready.allKeys(): List<String> = keys() + keys(purchased = true)
+
+    private suspend fun checkedFoods(planId: Long): Set<String> =
+        f.checkDao.getAll().filter { it.planId == planId && it.isChecked }.map { it.foodId }.toSet()
 
     @Test
     fun spesaOpenedBeforeDietaCreatesTheWeek() = runBlocking {
@@ -146,5 +163,156 @@ class SpesaViewModelTest {
         vm.setChecked(extraKey, true)
         awaitUntil { f.extrasRepository.current().single().isChecked }
         awaitUntil { f.changes > c2 }
+    }
+
+    // ---- Questa settimana / prossima settimana -----------------------------------------------------------------
+
+    @Test
+    fun startsOnThisWeekAndIgnoresTheWeekChosenInDieta() = runBlocking {
+        f.seedFoods()
+        val dieta = DietaViewModel(
+            planRepository = f.planRepository,
+            foodRepository = f.foodRepository,
+            userProfileRepository = f.profileRepository,
+            completionRepository = f.completionRepository,
+            complianceCalculator = WeeklyComplianceCalculator(DietRuleEngine(), NutritionCalculator()),
+            nutritionCalculator = NutritionCalculator(),
+            clock = clock,
+            savedStateHandle = SavedStateHandle(),
+        )
+        dieta.selectWeek(WeekTab.NEXT)
+        val vm = newViewModel()
+
+        val selector = vm.weekSelector.awaitValue { true }
+        assertEquals(WeekTab.CURRENT, selector.selected)
+        assertEquals("16 – 22 nov", selector.currentRange)
+        assertEquals("23 – 29 nov", selector.nextRange)
+        assertFalse(vm.ready().isNextWeek)
+
+        vm.selectWeek(WeekTab.NEXT)
+        assertEquals(WeekTab.NEXT, vm.weekSelector.awaitValue { it.selected == WeekTab.NEXT }.selected)
+        vm.selectWeek(WeekTab.CURRENT)
+        assertEquals("16 – 22 nov", vm.weekSelector.awaitValue { it.selected == WeekTab.CURRENT }.selectedRange)
+        assertEquals(WeekTab.NEXT, dieta.weekSelector.awaitValue { it.selected == WeekTab.NEXT }.selected)
+    }
+
+    @Test
+    fun missingNextWeekShowsTheEmptyStateUntilItIsGeneratedFromSpesa() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        vm.ready()
+
+        vm.selectWeek(WeekTab.NEXT)
+
+        val missing = vm.uiState.awaitValue { it is SpesaUiState.NextWeekMissing } as SpesaUiState.NextWeekMissing
+        assertEquals("23 – 29 nov", missing.rangeText)
+        assertFalse(missing.isGenerating)
+        assertEquals("cambiare scheda non genera nulla", listOf(monday.toEpochDay()), f.planDao.getAll().map { it.weekStartEpochDay })
+
+        vm.generateNextWeek()
+
+        assertEquals("Prossima settimana pronta", vm.events.nextEvent())
+        val next = vm.ready { it.isNextWeek }
+        assertTrue(next.content.toBuyCount > 0)
+        assertEquals("23 – 29 nov", next.weekRange)
+        assertNotNull(f.planRepository.findWeek(nextMonday))
+        assertEquals(2, f.planDao.getAll().size)
+    }
+
+    @Test
+    fun nextWeekListAlwaysCoversMondayToSundayWhateverTheDayFilter() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        vm.ready()
+        vm.setWholeWeek(false)
+        val todayOnly = vm.ready { !it.wholeWeek }
+        assertEquals(setOf(1), todayOnly.selectedDays)
+        val nextPlan = f.planRepository.getOrCreateWeek(nextMonday)
+
+        vm.selectWeek(WeekTab.NEXT)
+
+        val next = vm.ready { it.isNextWeek }
+        assertTrue("sulla prossima settimana il filtro giorni non vale", next.wholeWeek)
+        val foods = f.foodRepository.getFoods().associateBy { it.id }
+        val wholeWeek = ShoppingListGenerator().generate(nextPlan.meals, foods, emptySet(), DayRange.WholeWeek)
+        assertEquals(wholeWeek.map { FOOD_KEY_PREFIX + it.foodId }.toSet(), next.keys().toSet())
+
+        vm.selectWeek(WeekTab.CURRENT)
+        val back = vm.ready { !it.isNextWeek }
+        assertFalse("il filtro della settimana in corso resta com'era", back.wholeWeek)
+        assertEquals(setOf(1), back.selectedDays)
+    }
+
+    @Test
+    fun dayRangeIgnoresTheFilterOnNextWeek() {
+        assertEquals(DayRange.WholeWeek, shoppingDayRange(WeekTab.NEXT, wholeWeek = false, selectedDays = setOf(3)))
+        assertEquals(DayRange.WholeWeek, shoppingDayRange(WeekTab.NEXT, wholeWeek = false, selectedDays = emptySet()))
+        assertEquals(DayRange.Days(setOf(3)), shoppingDayRange(WeekTab.CURRENT, wholeWeek = false, selectedDays = setOf(3)))
+        assertEquals(DayRange.WholeWeek, shoppingDayRange(WeekTab.CURRENT, wholeWeek = true, selectedDays = setOf(3)))
+    }
+
+    @Test
+    fun checksBelongToTheShownWeekWhileExtrasAreShared() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        val current = vm.ready()
+        val currentPlan = f.planRepository.findWeek(monday)!!
+        val nextPlan = f.planRepository.getOrCreateWeek(nextMonday)
+        val currentFood = current.keys().first { it.startsWith(FOOD_KEY_PREFIX) }
+        vm.setChecked(currentFood, true)
+        vm.ready { currentFood in it.keys(purchased = true) }
+        vm.addExtra("Detersivo")
+        vm.ready { s -> s.allKeys().any { it.startsWith(EXTRA_KEY_PREFIX) } }
+
+        vm.selectWeek(WeekTab.NEXT)
+        val next = vm.ready { it.isNextWeek }
+        assertTrue("l'extra compare anche sulla prossima settimana", next.allKeys().any { it.startsWith(EXTRA_KEY_PREFIX) })
+        assertTrue("nessuna spunta della settimana in corso", next.keys(purchased = true).none { it.startsWith(FOOD_KEY_PREFIX) })
+        val nextFood = next.keys().first { it.startsWith(FOOD_KEY_PREFIX) }
+        vm.setChecked(nextFood, true)
+        vm.ready { it.isNextWeek && nextFood in it.keys(purchased = true) }
+
+        assertEquals(setOf(currentFood.removePrefix(FOOD_KEY_PREFIX)), checkedFoods(currentPlan.id))
+        assertEquals(setOf(nextFood.removePrefix(FOOD_KEY_PREFIX)), checkedFoods(nextPlan.id))
+
+        // "Svuota tutto" sulla prossima settimana: azzera solo le sue spunte, gli extra (comuni) spariscono ovunque.
+        vm.requestClear()
+        assertEquals("23 – 29 nov", vm.ready { it.confirmClear }.weekRange)
+        vm.confirmClear()
+        assertEquals("Lista azzerata", vm.events.nextEvent())
+        awaitUntil { checkedFoods(nextPlan.id).isEmpty() && f.extrasRepository.current().isEmpty() }
+        assertEquals(setOf(currentFood.removePrefix(FOOD_KEY_PREFIX)), checkedFoods(currentPlan.id))
+
+        vm.selectWeek(WeekTab.CURRENT)
+        val back = vm.ready { !it.isNextWeek && it.allKeys().none { k -> k.startsWith(EXTRA_KEY_PREFIX) } }
+        assertTrue(currentFood in back.keys(purchased = true))
+    }
+
+    @Test
+    fun mondayRolloverReturnsToThisWeekWithThePreparedListAndItsChecks() = runBlocking {
+        f.seedFoods()
+        val vm = newViewModel()
+        vm.ready()
+        val nextPlan = f.planRepository.getOrCreateWeek(nextMonday)
+        vm.selectWeek(WeekTab.NEXT)
+        val nextFood = vm.ready { it.isNextWeek }.keys().first { it.startsWith(FOOD_KEY_PREFIX) }
+        vm.setChecked(nextFood, true)
+        vm.ready { it.isNextWeek && nextFood in it.keys(purchased = true) }
+
+        val seen = CopyOnWriteArrayList<SpesaUiState>()
+        val recorder = launch(Dispatchers.Unconfined) { vm.uiState.collect { seen += it } }
+        seen.clear()
+        clock.current = Instant.parse("2026-11-23T00:10:00Z")
+        vm.refreshToday()
+
+        val promoted = vm.ready { !it.isNextWeek && nextFood in it.keys(purchased = true) }
+        recorder.cancel()
+        assertEquals(WeekTab.CURRENT, vm.weekSelector.awaitValue { it.selected == WeekTab.CURRENT }.selected)
+        assertEquals("23 – 29 nov", promoted.weekRange)
+        assertEquals(setOf(0), promoted.selectedDays)
+        assertTrue("nessuno stato vuoto durante il cambio di settimana", seen.none { it is SpesaUiState.NextWeekMissing })
+        assertEquals(nextPlan.id, f.planRepository.findWeek(nextMonday)!!.id)
+        assertNull("la settimana dopo non viene creata da sola", f.planRepository.findWeek(nextMonday.plusWeeks(1)))
+        assertEquals(2, f.planDao.getAll().size)
     }
 }

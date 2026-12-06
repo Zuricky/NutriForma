@@ -21,6 +21,7 @@ import com.nutriforma.app.domain.model.PlannedMeal
 import com.nutriforma.app.domain.model.TurnoLungoDay
 import com.nutriforma.app.domain.model.UserProfile
 import com.nutriforma.app.domain.model.WeekPlan
+import com.nutriforma.app.domain.model.dayIndex
 import com.nutriforma.app.domain.model.weekStart
 import com.nutriforma.app.domain.nutrition.PortionCalculator
 import com.nutriforma.app.domain.swap.MealAlternative
@@ -98,6 +99,42 @@ class PlanRepository(
                 loadPlan(checkNotNull(planDao.getById(planId))).also { onDataChanged() }
             }
         }
+    }
+
+    /** The stored plan of the week, or `null` when it has not been generated yet (never creates it). */
+    suspend fun findWeek(weekStart: LocalDate): WeekPlan? = withContext(ioDispatcher) {
+        planDao.getByWeekStart(weekStart.weekStart().toEpochDay())?.let { loadPlan(it) }
+    }
+
+    /** Calendar date of a stored meal (Monday of its plan + day index); `null` if the meal or its plan is gone. */
+    suspend fun mealDate(mealId: Long): LocalDate? = withContext(ioDispatcher) {
+        val meal = mealDao.getById(mealId) ?: return@withContext null
+        val plan = planDao.getById(meal.planId) ?: return@withContext null
+        LocalDate.ofEpochDay(plan.weekStartEpochDay).plusDays(meal.dayIndex.toLong())
+    }
+
+    /**
+     * Regenerates the week of [today] (created first if missing) and, only when it has already been generated,
+     * the following one. The next week gets a different seed so the two weeks never repeat the same meals.
+     * Returns how many weeks were rewritten (1 or 2).
+     */
+    suspend fun regenerateUpcomingWeeks(today: LocalDate, seed: Long): Int {
+        val current = getOrCreateWeek(today)
+        regenerateWeek(current.id, seed)
+        val next = findWeek(today.weekStart().plusWeeks(1)) ?: return 1
+        regenerateWeek(next.id, nextWeekSeed(seed))
+        return 2
+    }
+
+    /**
+     * Applies the "Non mi piace" list to the week of [today] from today onwards and, if it already exists,
+     * to the whole following week (from Monday). Warnings of both weeks are merged without duplicates.
+     */
+    suspend fun applyExclusionsToUpcomingWeeks(today: LocalDate): List<GenerationWarning> {
+        val current = getOrCreateWeek(today)
+        val warnings = applyExclusions(current.id, today.dayIndex()).toMutableList()
+        findWeek(today.weekStart().plusWeeks(1))?.let { next -> warnings += applyExclusions(next.id, 0) }
+        return warnings.distinctBy { it.messageIt }
     }
 
     /** New seed, same turno lungo configuration; shopping checks are cleared. */
@@ -269,4 +306,11 @@ class PlanRepository(
         profile.turnoLungoDefaultDays.filter { it in 0..6 }.sorted().map {
             TurnoLungoDay(it, profile.turnoLungoDefaultOption, profile.turnoLungoDefaultSlot)
         }
+
+    companion object {
+        /** Seed used for the following week when both weeks are regenerated together from [seed]. */
+        fun nextWeekSeed(seed: Long): Long = seed xor NEXT_WEEK_SEED_SALT
+
+        private const val NEXT_WEEK_SEED_SALT = 0x5DEECE66DL
+    }
 }

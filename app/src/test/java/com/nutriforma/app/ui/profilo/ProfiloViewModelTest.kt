@@ -77,7 +77,7 @@ class ProfiloViewModelTest {
 
         vm.savePersonal()
 
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         val profile = f.profileRepository.current()
         assertEquals(1990, profile.birthYear)
         assertEquals(178, profile.heightCm)
@@ -97,7 +97,7 @@ class ProfiloViewModelTest {
         assertTrue(back.personalDirty)
 
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         assertEquals(181, f.profileRepository.current().heightCm)
     }
 
@@ -109,7 +109,7 @@ class ProfiloViewModelTest {
 
         vm.savePersonal()
 
-        val message = vm.events.nextEvent()
+        val message = vm.events.nextEvent().text
         assertTrue(message, message.startsWith("Anno di nascita non valido (tra 1920 e 2016)."))
         val state = vm.uiState.awaitValue { it.birthYearError != null }
         assertNull(state.heightError)
@@ -121,7 +121,7 @@ class ProfiloViewModelTest {
         vm.onBirthYearChange("1990")
         vm.uiState.awaitValue { it.birthYearError == null && it.birthYearText == "1990" }
         vm.savePersonal()
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         assertEquals(1990, f.profileRepository.current().birthYear)
         assertEquals(178, f.profileRepository.current().heightCm)
     }
@@ -130,7 +130,7 @@ class ProfiloViewModelTest {
     fun invalidHeightIsReported() = runBlocking {
         vm.onHeightChange("20")
         vm.savePersonal()
-        val message = vm.events.nextEvent()
+        val message = vm.events.nextEvent().text
         assertTrue(message, message.startsWith("Altezza non valida (tra 100 e 230 cm)."))
         assertNotNull(vm.uiState.awaitValue { it.heightError != null }.heightError)
         assertNull(f.profileRepository.current().heightCm)
@@ -145,7 +145,7 @@ class ProfiloViewModelTest {
 
         vm.savePersonal()
 
-        assertEquals("Dati personali salvati", vm.events.nextEvent())
+        assertEquals("Dati personali salvati", vm.events.nextEvent().text)
         assertNull(f.profileRepository.current().birthYear)
         assertNull(f.profileRepository.current().heightCm)
     }
@@ -153,7 +153,7 @@ class ProfiloViewModelTest {
     @Test
     fun saveWithNothingChangedSaysSo() = runBlocking {
         vm.savePersonal()
-        assertEquals("Nessuna modifica da salvare.", vm.events.nextEvent())
+        assertEquals("Nessuna modifica da salvare.", vm.events.nextEvent().text)
         assertFalse(vm.uiState.awaitValue { true }.personalDirty)
     }
 
@@ -192,7 +192,7 @@ class ProfiloViewModelTest {
 
         vm.setSportLevel(SportLevel.SEDENTARIO)
 
-        val message = vm.events.nextEvent()
+        val message = vm.events.nextEvent().text
         assertTrue(message, message.contains("Livello sportivo") && message.contains("Sedentario"))
 
         val after = f.planRepository.getOrCreateWeek(monday)
@@ -226,7 +226,7 @@ class ProfiloViewModelTest {
         val kcalBefore = vm.uiState.awaitValue { it.energyTarget != null }.energyTarget!!
 
         vm.setSportLevel(SportLevel.INTENSO)
-        vm.events.nextEvent()
+        vm.events.nextEvent().text
 
         val after = f.planRepository.getOrCreateWeek(monday)
         assertTrue(gramsOf(after) > gramsOf(before))
@@ -239,7 +239,7 @@ class ProfiloViewModelTest {
 
         vm.setGoal(Goal.DIMAGRIMENTO)
 
-        val message = vm.events.nextEvent()
+        val message = vm.events.nextEvent().text
         assertTrue(message, message.contains("Obiettivo") && message.contains("Dimagrimento"))
         val after = f.planRepository.getOrCreateWeek(monday)
         assertEquals(Goal.DIMAGRIMENTO, after.goal)
@@ -251,7 +251,7 @@ class ProfiloViewModelTest {
         assertTrue(f.planDao.getAll().isEmpty())
 
         vm.setSportLevel(SportLevel.LEGGERO)
-        vm.events.nextEvent()
+        vm.events.nextEvent().text
 
         val plan = f.planDao.getByWeekStart(monday.toEpochDay())
         assertNotNull(plan)
@@ -265,7 +265,7 @@ class ProfiloViewModelTest {
 
         vm.setSportLevel(SportLevel.SEDENTARIO)
 
-        val message = vm.events.nextEvent()
+        val message = vm.events.nextEvent().text
         assertTrue(message, message.contains("Non riesco ad aggiornare le porzioni"))
         assertTrue(message, message.contains("mantenuto la scelta precedente"))
         assertEquals("profilo e piano restano coerenti", SportLevel.MOLTO_INTENSO, f.profileRepository.current().sportLevel)
@@ -282,7 +282,7 @@ class ProfiloViewModelTest {
 
         vm.setGoal(Goal.ENERGIA)
 
-        assertTrue(vm.events.nextEvent().contains("mantenuto la scelta precedente"))
+        assertTrue(vm.events.nextEvent().text.contains("mantenuto la scelta precedente"))
         val profile = f.profileRepository.current()
         assertEquals(Goal.EQUILIBRIO, profile.goal)
         assertEquals(SportLevel.MODERATO, profile.sportLevel)
@@ -296,7 +296,7 @@ class ProfiloViewModelTest {
         vm.setGoal(Goal.EQUILIBRIO)
         // Le modifiche sono in coda una dopo l'altra: quando arriva questo messaggio le due precedenti sono già state esaminate.
         vm.setSportLevel(SportLevel.LEGGERO)
-        vm.events.nextEvent()
+        vm.events.nextEvent().text
         assertEquals("solo l'ultima richiesta cambia davvero qualcosa (profilo + piano)", changes + 2, f.changes)
     }
 
@@ -305,8 +305,8 @@ class ProfiloViewModelTest {
         f.planRepository.getOrCreateWeek(monday)
         vm.setSportLevel(SportLevel.LEGGERO)
         vm.setSportLevel(SportLevel.MODERATO)
-        vm.events.nextEvent()
-        vm.events.nextEvent()
+        vm.events.nextEvent().text
+        vm.events.nextEvent().text
         assertEquals(SportLevel.MODERATO, f.profileRepository.current().sportLevel)
         assertEquals(SportLevel.MODERATO, f.planRepository.getOrCreateWeek(monday).sportLevel)
     }
@@ -314,8 +314,122 @@ class ProfiloViewModelTest {
     @Test
     fun cheatMealsMessageExplainsWhenItApplies() = runBlocking {
         vm.setCheatMeals(2)
-        val message = vm.events.nextEvent()
+        val message = vm.events.nextEvent().text
         assertTrue(message, message.contains("prossima settimana"))
         assertEquals(2, f.profileRepository.current().cheatMealsPerWeek)
+    }
+
+    // ---- Prossima settimana già generata --------------------------------------------------------------------
+
+    private val nextMonday = monday.plusWeeks(1)
+
+    @Test
+    fun sportLevelChangeAlsoRecalculatesAnExistingNextWeek() = runBlocking {
+        val current = f.planRepository.getOrCreateWeek(monday)
+        val next = f.planRepository.getOrCreateWeek(nextMonday)
+
+        vm.setSportLevel(SportLevel.SEDENTARIO)
+
+        val message = vm.events.nextEvent().text
+        assertTrue(message, message.contains("questa settimana e della prossima"))
+        val currentAfter = f.planRepository.findWeek(monday)!!
+        val nextAfter = f.planRepository.findWeek(nextMonday)!!
+        assertEquals(SportLevel.SEDENTARIO, currentAfter.sportLevel)
+        assertEquals(SportLevel.SEDENTARIO, nextAfter.sportLevel)
+        assertTrue(gramsOf(currentAfter) < gramsOf(current))
+        assertTrue(gramsOf(nextAfter) < gramsOf(next))
+        assertEquals("stessi alimenti", next.meals.map { m -> m.components.map { it.foodId } }, nextAfter.meals.map { m -> m.components.map { it.foodId } })
+    }
+
+    @Test
+    fun goalChangeAlsoRecalculatesAnExistingNextWeek() = runBlocking {
+        f.planRepository.getOrCreateWeek(monday)
+        val next = f.planRepository.getOrCreateWeek(nextMonday)
+
+        vm.setGoal(Goal.DIMAGRIMENTO)
+        vm.events.nextEvent()
+
+        val nextAfter = f.planRepository.findWeek(nextMonday)!!
+        assertEquals(Goal.DIMAGRIMENTO, nextAfter.goal)
+        assertTrue(gramsOf(nextAfter) < gramsOf(next))
+    }
+
+    @Test
+    fun recalculationNeverCreatesTheNextWeek() = runBlocking {
+        f.planRepository.getOrCreateWeek(monday)
+
+        vm.setSportLevel(SportLevel.LEGGERO)
+
+        val message = vm.events.nextEvent().text
+        assertTrue(message, message.contains("porzioni della settimana aggiornate"))
+        assertNull(f.planRepository.findWeek(nextMonday))
+        assertEquals(1, f.planDao.getAll().size)
+    }
+
+    @Test
+    fun failedRecalculationLeavesBothWeeksUntouched() = runBlocking {
+        val current = f.planRepository.getOrCreateWeek(monday)
+        val next = f.planRepository.getOrCreateWeek(nextMonday)
+        f.foodDao.clear()
+
+        vm.setSportLevel(SportLevel.SEDENTARIO)
+
+        assertTrue(vm.events.nextEvent().text.contains("mantenuto la scelta precedente"))
+        assertEquals(SportLevel.MOLTO_INTENSO, f.profileRepository.current().sportLevel)
+        assertEquals(current, f.planRepository.findWeek(monday))
+        assertEquals(next, f.planRepository.findWeek(nextMonday))
+    }
+
+    @Test
+    fun cheatMealsChangeOffersRegenerateNow() = runBlocking {
+        vm.setCheatMeals(2)
+
+        val message = vm.events.nextEvent()
+        assertEquals(ProfiloMessageAction.REGENERATE_WEEKS, message.action)
+    }
+
+    @Test
+    fun selectingTheSameCheatMealsCountDoesNothing() = runBlocking {
+        vm.setCheatMeals(1)
+        vm.setCheatMeals(2)
+        assertEquals("Pasti liberi a settimana: 2. Valgono dalla prossima settimana generata.", vm.events.nextEvent().text)
+    }
+
+    @Test
+    fun regenerateNowRewritesThisWeekAndTheExistingNextWeekWithDistinctSeeds() = runBlocking {
+        val current = f.planRepository.getOrCreateWeek(monday)
+        val next = f.planRepository.getOrCreateWeek(nextMonday)
+        vm.setCheatMeals(2)
+        vm.events.nextEvent()
+
+        vm.regenerateWeeks()
+
+        assertEquals("Questa settimana e la prossima sono state rigenerate.", vm.events.nextEvent().text)
+        val currentAfter = f.planRepository.findWeek(monday)!!
+        val nextAfter = f.planRepository.findWeek(nextMonday)!!
+        assertEquals(current.id, currentAfter.id)
+        assertEquals(next.id, nextAfter.id)
+        assertEquals(2, currentAfter.cheatMealsPerWeek)
+        assertEquals(2, nextAfter.cheatMealsPerWeek)
+        assertEquals(clock.millis(), currentAfter.seed)
+        assertEquals(com.nutriforma.app.data.repository.PlanRepository.nextWeekSeed(clock.millis()), nextAfter.seed)
+        assertTrue(currentAfter.seed != nextAfter.seed)
+        assertTrue(
+            "le due settimane non ricevono gli stessi pasti",
+            currentAfter.meals.map { m -> m.components.map { it.foodId } } != nextAfter.meals.map { m -> m.components.map { it.foodId } },
+        )
+        val liberi = com.nutriforma.app.domain.model.MealType.PRANZO_LIBERO
+        assertEquals(2, currentAfter.meals.count { it.type == liberi })
+        assertEquals(2, nextAfter.meals.count { it.type == liberi })
+    }
+
+    @Test
+    fun regenerateNowWithoutANextWeekOnlyTouchesThisWeek() = runBlocking {
+        f.planRepository.getOrCreateWeek(monday)
+
+        vm.regenerateWeeks()
+
+        assertEquals("Settimana rigenerata.", vm.events.nextEvent().text)
+        assertNull(f.planRepository.findWeek(nextMonday))
     }
 }

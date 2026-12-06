@@ -56,7 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutriforma.app.R
 import com.nutriforma.app.ui.food.FoodIconImage
+import com.nutriforma.app.ui.NextWeekEmptyState
 import com.nutriforma.app.ui.RefreshTodayEffect
+import com.nutriforma.app.ui.WeekSelector
+import com.nutriforma.app.ui.WeekSelectorUi
+import com.nutriforma.app.ui.WeekTab
 import com.nutriforma.app.data.repository.ShoppingExtrasRepository
 import com.nutriforma.app.domain.model.DayNames
 
@@ -64,12 +68,16 @@ import com.nutriforma.app.domain.model.DayNames
 fun SpesaScreen(viewModel: SpesaViewModel, modifier: Modifier = Modifier) {
     RefreshTodayEffect(viewModel::refreshToday)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val weekSelector by viewModel.weekSelector.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.events.collect { snackbarHost.showSnackbar(it) } }
 
     SpesaScaffold(
         state = state,
+        weekSelector = weekSelector,
         snackbarHost = snackbarHost,
+        onSelectWeek = viewModel::selectWeek,
+        onGenerateNextWeek = viewModel::generateNextWeek,
         onWholeWeek = viewModel::setWholeWeek,
         onToggleDay = viewModel::toggleDay,
         onChecked = viewModel::setChecked,
@@ -80,11 +88,12 @@ fun SpesaScreen(viewModel: SpesaViewModel, modifier: Modifier = Modifier) {
         modifier = modifier,
     )
 
-    if ((state as? SpesaUiState.Ready)?.confirmClear == true) {
+    val ready = state as? SpesaUiState.Ready
+    if (ready?.confirmClear == true) {
         AlertDialog(
             onDismissRequest = viewModel::dismissClear,
             title = { Text(stringResource(R.string.spesa_clear_dialog_title)) },
-            text = { Text(stringResource(R.string.spesa_clear_dialog_body)) },
+            text = { Text(stringResource(R.string.spesa_clear_dialog_body, ready.weekRange)) },
             confirmButton = { TextButton(onClick = viewModel::confirmClear) { Text(stringResource(R.string.spesa_clear_confirm)) } },
             dismissButton = { TextButton(onClick = viewModel::dismissClear) { Text(stringResource(R.string.action_cancel)) } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -96,7 +105,10 @@ fun SpesaScreen(viewModel: SpesaViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun SpesaScaffold(
     state: SpesaUiState,
+    weekSelector: WeekSelectorUi,
     snackbarHost: SnackbarHostState,
+    onSelectWeek: (WeekTab) -> Unit,
+    onGenerateNextWeek: () -> Unit,
     onWholeWeek: (Boolean) -> Unit,
     onToggleDay: (Int) -> Unit,
     onChecked: (String, Boolean) -> Unit,
@@ -126,25 +138,37 @@ private fun SpesaScaffold(
             )
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (state) {
-                SpesaUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                is SpesaUiState.Error -> Column(
-                    Modifier.align(Alignment.Center).padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(state.message, style = MaterialTheme.typography.bodyLarge)
-                    Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) {
-                        Text(stringResource(R.string.action_retry))
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            WeekSelector(
+                selector = weekSelector,
+                enabled = true,
+                onSelect = onSelectWeek,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (state) {
+                    SpesaUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    is SpesaUiState.Error -> Column(
+                        Modifier.align(Alignment.Center).padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(state.message, style = MaterialTheme.typography.bodyLarge)
+                        Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) {
+                            Text(stringResource(R.string.action_retry))
+                        }
                     }
+                    is SpesaUiState.NextWeekMissing -> NextWeekEmptyState(
+                        body = stringResource(R.string.spesa_next_week_empty_body, state.rangeText),
+                        isBusy = state.isGenerating,
+                        onGenerate = onGenerateNextWeek,
+                    )
+                    is SpesaUiState.Ready -> SpesaList(state, onWholeWeek, onToggleDay, onChecked, onAddExtra, onRemoveExtra)
                 }
-                is SpesaUiState.Ready -> SpesaList(state, onWholeWeek, onToggleDay, onChecked, onAddExtra, onRemoveExtra)
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpesaList(
     state: SpesaUiState.Ready,
@@ -160,35 +184,15 @@ private fun SpesaList(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.wholeWeek,
-                        onClick = { onWholeWeek(true) },
-                        label = { Text(stringResource(R.string.spesa_scope_week)) },
+                if (state.isNextWeek) {
+                    // La prossima settimana si compra sempre per intero: niente filtro per giorni.
+                    Text(
+                        stringResource(R.string.spesa_next_week_scope),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    FilterChip(
-                        selected = !state.wholeWeek,
-                        onClick = { onWholeWeek(false) },
-                        label = { Text(stringResource(R.string.spesa_scope_days)) },
-                    )
-                }
-                if (!state.wholeWeek) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DayNames.short.forEachIndexed { index, name ->
-                            FilterChip(
-                                selected = index in state.selectedDays,
-                                onClick = { onToggleDay(index) },
-                                label = { Text(name) },
-                            )
-                        }
-                    }
-                    if (state.selectedDays.isEmpty()) {
-                        Text(
-                            stringResource(R.string.spesa_pick_days),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                } else {
+                    DayFilter(state, onWholeWeek, onToggleDay)
                 }
                 ExtraInput(onAddExtra)
             }
@@ -234,6 +238,44 @@ private fun SpesaList(
                 }
             }
             if (purchasedOpen) sectionItems(content.purchased, onChecked, onRemoveExtra)
+        }
+    }
+}
+
+/** Filtro "Intera settimana" / "Giorni selezionati" della settimana in corso. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DayFilter(state: SpesaUiState.Ready, onWholeWeek: (Boolean) -> Unit, onToggleDay: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = state.wholeWeek,
+                onClick = { onWholeWeek(true) },
+                label = { Text(stringResource(R.string.spesa_scope_week)) },
+            )
+            FilterChip(
+                selected = !state.wholeWeek,
+                onClick = { onWholeWeek(false) },
+                label = { Text(stringResource(R.string.spesa_scope_days)) },
+            )
+        }
+        if (!state.wholeWeek) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DayNames.short.forEachIndexed { index, name ->
+                    FilterChip(
+                        selected = index in state.selectedDays,
+                        onClick = { onToggleDay(index) },
+                        label = { Text(name) },
+                    )
+                }
+            }
+            if (state.selectedDays.isEmpty()) {
+                Text(
+                    stringResource(R.string.spesa_pick_days),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
