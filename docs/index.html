@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Come installare NutriForma su Android e ricevere gli aggiornamenti automatici con Obtainium.">
+<meta name="theme-color" content="#2E7D32">
+<title>NutriForma – Guida all'installazione</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Crect x='18' y='18' width='72' height='72' rx='16' fill='%232E7D32'/%3E%3Cpath fill='%23D84315' d='M63 46a6 6 0 1 0 12 0a6 6 0 1 0-12 0'/%3E%3Cpath fill='%23FAF7F2' d='M30 52H78C78 66 68 76 54 76S30 66 30 52ZM54 50C52 40 58 31 68 30C70 40 64 48 54 50Z'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #FAF7F2;
+    --surface: #F2ECE1;
+    --green: #2E7D32;
+    --green-dark: #1F5A23;
+    --tomato: #D84315;
+    --tomato-dark: #A8340F;
+    --purple: #6A1B9A;
+    --ink: #24231F;
+    --muted: #5C584F;
+    --line: #E0D8C8;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px 16px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h1 { font-size: 1.6rem; line-height: 1.22; margin: 0; color: var(--green-dark); }
+  h2 { font-size: 1.2rem; line-height: 1.3; margin: 0 0 8px; color: var(--green-dark); }
+  h3 { font-size: 1rem; margin: 0 0 4px; }
+  p { margin: 0 0 8px; }
+  p:last-child { margin-bottom: 0; }
+  ol, ul { margin: 0 0 8px; padding-left: 1.3em; }
+  li { margin-bottom: 4px; }
+  a { color: var(--green-dark); }
+
+  header { display: flex; align-items: center; gap: 16px; }
+  header svg { width: 84px; height: 84px; flex: none; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .badge {
+    background: #fff;
+    border: 1px solid var(--purple);
+    color: var(--purple);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: .8rem;
+    font-weight: 600;
+  }
+
+  .card { background: var(--surface); border-radius: 18px; padding: 18px; }
+  .inner { background: #fff; border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+  .warning { border: 2px solid var(--tomato); }
+  .warning h2 { color: var(--tomato-dark); }
+  .samsung { border-left: 5px solid var(--purple); }
+  .samsung h3 { color: var(--purple); }
+
+  .step-label {
+    display: inline-block;
+    background: var(--green);
+    color: #fff;
+    border-radius: 999px;
+    padding: 1px 12px;
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .button {
+    display: block;
+    width: 100%;
+    text-align: center;
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin: 12px 0 8px;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: 2px solid var(--green);
+  }
+  .primary { background: var(--green); color: #fff; }
+  .secondary { background: #fff; color: var(--green-dark); }
+  .small { font-size: .85rem; color: var(--muted); }
+  .center { text-align: center; }
+  .url {
+    font-family: ui-monospace, Consolas, "Courier New", monospace;
+    font-size: .85rem;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .share { display: flex; align-items: center; gap: 16px; }
+  .share svg { width: 132px; height: 132px; flex: none; border-radius: 8px; }
+
+  .faq h3 { color: var(--green-dark); }
+  footer { text-align: center; font-size: .85rem; color: var(--muted); }
+  .print-only { display: none; }
+
+  @media screen and (max-width: 560px) {
+    header { flex-direction: column; text-align: center; }
+    .badges { justify-content: center; }
+    .share { order: 90; flex-direction: column; text-align: center; }
+    footer { order: 99; }
+  }
+
+  @page { size: A4 portrait; margin: 11mm 12mm; }
+
+  @media print {
+    html, body { background: #fff; }
+    body {
+      font-size: 10.4pt;
+      line-height: 1.42;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    main { display: block; max-width: none; padding: 0; }
+    main > * { margin-bottom: 8px; }
+    main > footer { margin-bottom: 0; font-size: 8.5pt; }
+    h1 { font-size: 17pt; }
+    h2 { font-size: 12.5pt; margin-bottom: 5px; }
+    header svg { width: 62px; height: 62px; }
+    .card { padding: 11px 14px; border-radius: 12px; }
+    .inner { padding: 8px 11px; margin-top: 7px; border-radius: 9px; }
+    .faq .inner { padding: 6px 11px; margin-top: 5px; }
+    .card, .inner, header, .share, .faq > div { break-inside: avoid; page-break-inside: avoid; }
+    h2, h3, .step-label { break-after: avoid; page-break-after: avoid; }
+    p, li { orphans: 3; widows: 3; }
+    li { margin-bottom: 2px; }
+    .button { display: inline-block; width: auto; padding: 7px 16px; margin: 5px 0 3px; border-radius: 9px; }
+    .share svg { width: 33mm; height: 33mm; }
+    .screen-only, button { display: none !important; }
+    .print-only { display: block; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header>
+    <svg viewBox="18 18 72 72" role="img" aria-label="Logo di NutriForma">
+      <defs>
+        <radialGradient id="logo-bg" gradientUnits="userSpaceOnUse" cx="40" cy="34" r="90">
+          <stop offset="0" stop-color="#388E3C"/>
+          <stop offset="1" stop-color="#2E7D32"/>
+        </radialGradient>
+        <clipPath id="logo-clip"><rect x="18" y="18" width="72" height="72" rx="17"/></clipPath>
+      </defs>
+      <g clip-path="url(#logo-clip)">
+        <path fill="url(#logo-bg)" d="M0 0h108v108H0z"/>
+        <path fill="#256628" fill-opacity=".55" d="M108,62C92,70 80,90 82,108L108,108Z"/>
+        <path fill="#256628" fill-opacity=".35" d="M0,78C14,76 26,88 28,108L0,108Z"/>
+        <path fill="#A5D6A7" d="M44,52C36,42 38,32 48,27C56,32 58,44 44,52Z"/>
+        <path fill="#FAF7F2" d="M54,50C52,40 58,31 68,30C70,40 64,48 54,50Z"/>
+        <path fill="none" stroke="#2E7D32" stroke-width="1.2" stroke-linecap="round" d="M44,50C44,43 46,35 48,31"/>
+        <path fill="#D84315" d="M69,46m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0"/>
+        <path fill="#A5D6A7" d="M69,40l-3,-2l3,0.6l3,-0.6z"/>
+        <path fill="#FAF7F2" d="M30,52L78,52C78,66 68,76 54,76C40,76 30,66 30,52Z"/>
+        <path fill="#F2ECE1" d="M30,52L78,52L77.6,55L30.4,55Z"/>
+      </g>
+    </svg>
+    <div>
+      <h1>Installa NutriForma e ricevi gli aggiornamenti automatici</h1>
+      <div class="badges">
+        <span class="badge">100% offline</span>
+        <span class="badge">Senza account</span>
+        <span class="badge">Nessuna pubblicità</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="card share">
+    <svg viewBox="0 0 37 37" class="segno"><title>Codice QR: https://zuricky.github.io/NutriForma/</title><path fill="#fff" d="M0 0h37v37h-37z"/><path class="qrline" stroke="#1f5a23" d="M4 4.5h7m1 0h1m2 0h1m1 0h1m3 0h3m2 0h7m-29 1h1m5 0h1m1 0h4m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m4 0h1m1 0h2m1 0h1m5 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m3 0h1m2 0h1m1 0h1m4 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h3m2 0h3m2 0h1m2 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m4 0h3m5 0h2m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h3m3 0h1m1 0h3m-19 1h1m1 0h2m1 0h3m1 0h3m1 0h1m1 0h6m1 0h1m2 0h1m1 0h2m-29 1h3m4 0h3m1 0h3m2 0h9m3 0h1m-29 1h2m4 0h4m1 0h3m4 0h1m1 0h1m5 0h2m-27 1h1m3 0h1m1 0h2m1 0h2m3 0h2m1 0h2m1 0h1m2 0h1m3 0h1m-29 1h3m2 0h8m1 0h6m5 0h2m-27 1h1m1 0h2m1 0h1m2 0h1m3 0h1m1 0h3m2 0h1m2 0h1m3 0h3m-27 1h1m2 0h2m2 0h1m3 0h1m3 0h3m4 0h1m1 0h3m-29 1h1m2 0h1m1 0h1m2 0h1m1 0h3m1 0h1m1 0h1m3 0h1m1 0h1m1 0h1m2 0h1m-28 1h2m1 0h1m1 0h5m4 0h2m1 0h2m2 0h1m2 0h2m1 0h1m-27 1h1m1 0h3m2 0h3m3 0h2m1 0h1m2 0h2m1 0h1m1 0h3m-28 1h1m2 0h1m1 0h2m3 0h1m1 0h4m1 0h1m2 0h5m1 0h1m-25 1h1m1 0h1m2 0h1m2 0h8m2 0h2m4 0h1m-26 1h1m1 0h1m1 0h3m4 0h3m1 0h3m1 0h7m-19 1h2m1 0h2m2 0h2m3 0h1m3 0h5m-29 1h7m1 0h2m1 0h2m1 0h1m1 0h5m1 0h1m1 0h2m1 0h1m-28 1h1m5 0h1m1 0h1m2 0h1m1 0h2m1 0h1m1 0h1m1 0h1m3 0h2m1 0h2m-29 1h1m1 0h3m1 0h1m2 0h1m7 0h1m2 0h5m1 0h1m-27 1h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m1 0h5m4 0h2m2 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h2m1 0h1m2 0h1m1 0h1m4 0h1m2 0h1m1 0h1m-29 1h1m5 0h1m2 0h1m1 0h2m5 0h1m1 0h1m1 0h1m2 0h1m1 0h1m-28 1h7m1 0h1m1 0h1m3 0h1m1 0h1m1 0h3m1 0h4m1 0h1"/></svg>
+    <div>
+      <h2>Apri o condividi la guida</h2>
+      <p>I pulsanti funzionano dal telefono. Inquadra il codice con la fotocamera (o fallo inquadrare a un amico), oppure scrivi questo indirizzo nel browser.</p>
+      <p><a class="url" href="https://zuricky.github.io/NutriForma/">https://zuricky.github.io/NutriForma/</a></p>
+      <p class="small">Serve un telefono Android 8 o più recente (non funziona su iPhone). Internet serve solo per scaricare e aggiornare.</p>
+    </div>
+  </section>
+
+  <section class="card warning">
+    <h2>Solo se avevi già una versione di prova installata</h2>
+    <p class="small">È la prima volta che installi NutriForma? Salta questo riquadro e vai al Passo 1.</p>
+    <ol>
+      <li>Apri NutriForma → <strong>Profilo → Impostazioni</strong> (la rotellina in alto a destra) → <strong>Backup e ripristino → Esporta backup (.json)</strong>. Salva il file nella cartella <strong>Download</strong>.<br>
+        <span class="small">Non vedi la rotellina? Hai una versione più vecchia: <strong>Backup e ripristino</strong> è direttamente nella scheda <strong>Profilo</strong>.</span></li>
+      <li>Controlla che il file ci sia, poi <strong>disinstalla</strong> la vecchia versione e segui i passi qui sotto (altrimenti Obtainium non potrà aggiornarla).</li>
+      <li>Dopo la nuova installazione: <strong>Profilo → Impostazioni → Backup e ripristino → Ripristina da backup</strong>, scegli il file e tocca <strong>Ripristina</strong>.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <span class="step-label">Passo 1 · una sola volta</span>
+    <h2>Scarica e installa Obtainium</h2>
+    <p><strong>Obtainium</strong> è un'app gratuita che controlla quando esce una nuova versione di NutriForma e la installa per te.</p>
+    <a class="button primary" href="https://github.com/ImranR98/Obtainium/releases/latest/download/app-arm64-v8a-release.apk">1. Scarica Obtainium</a>
+    <p class="small center">App non installata? <a href="https://github.com/ImranR98/Obtainium/releases/latest">Prova la versione universale</a> (per telefoni molto vecchi: scegli il file <span class="url">app-release.apk</span>).</p>
+    <p class="print-only small">Pagina di download di Obtainium: <span class="url">https://github.com/ImranR98/Obtainium/releases/latest</span></p>
+
+    <div class="inner">
+      <p>Quando il download è finito, apri il file. Il telefono potrebbe farti qualche domanda:</p>
+      <ul>
+        <li><strong>“Il file potrebbe essere dannoso”</strong> → scarica comunque.</li>
+        <li><strong>“Installa app sconosciute”</strong> → tocca <em>Impostazioni</em>, attiva <strong>Consenti da questa origine</strong>, torna indietro e tocca <em>Installa</em>.</li>
+        <li><strong>Google Play Protect</strong> → <strong>Ulteriori dettagli → Installa comunque</strong>.</li>
+      </ul>
+      <p>Alla fine <strong>apri Obtainium</strong> e, se te lo chiede, <strong>consenti le notifiche</strong>.</p>
+    </div>
+
+    <div class="inner samsung">
+      <h3>Hai un Samsung Galaxy?</h3>
+      <p>Vai in <strong>Impostazioni → Sicurezza e privacy → Blocco automatico</strong> e <strong>disattivalo</strong>. Deve restare spento per installare <em>e</em> per ricevere i prossimi aggiornamenti da Obtainium.</p>
+      <p class="small">È una protezione in più di Samsung: da spento, installa solo app di cui ti fidi.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="step-label">Passo 2 · un tocco</span>
+    <h2>Aggiungi NutriForma in Obtainium</h2>
+    <a class="button primary" href="obtainium://app/%7B%22id%22%3A%22com.nutriforma.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FZuricky%2FNutriForma%22%2C%22author%22%3A%22Zuricky%22%2C%22name%22%3A%22NutriForma%22%7D">2. Aggiungi NutriForma in Obtainium</a>
+
+    <div class="inner">
+      <p><strong>Se il pulsante non apre Obtainium</strong> (succede da WhatsApp e da altri browser interni): tocca i 3 puntini <strong>⋮</strong> in alto → <strong>Apri nel browser</strong> (Chrome), oppure copia il link qui sotto e incollalo in Obtainium: <strong>+ Aggiungi</strong> → campo <strong>URL della fonte dell'app</strong> → <strong>Aggiungi</strong>.</p>
+      <p class="center"><span class="url" id="repo-url">https://github.com/Zuricky/NutriForma</span></p>
+      <button type="button" class="button secondary" id="copy-button">Copia link repository</button>
+      <p class="small center screen-only" id="copy-status" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="inner">
+      <h3>Poi, dentro Obtainium</h3>
+      <ol>
+        <li>Alla domanda <strong>Importa app</strong>, tocca <strong>Continua</strong>.</li>
+        <li>Tocca <strong>NutriForma</strong> nell'elenco, poi <strong>Installa</strong>.</li>
+        <li>Se richiesto, attiva <strong>Consenti da questa origine</strong> (“Installa app sconosciute”) anche per <strong>Obtainium</strong> e conferma.</li>
+      </ol>
+      <p>Fatto: NutriForma è tra le tue app.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="step-label">Passo 3 · consigliato</span>
+    <h2>Attiva gli aggiornamenti automatici</h2>
+    <ul>
+      <li><strong>In Obtainium</strong> → <strong>Impostazioni → Aggiornamenti</strong>: controlla che l'intervallo di controllo in secondo piano non sia disattivato (va bene <strong>ogni 6 ore</strong>) e che sia acceso <strong>Attiva le installazioni silenziose in secondo piano</strong>, se presente.</li>
+      <li><strong>Notifiche:</strong> nelle impostazioni del telefono consenti le notifiche per Obtainium. Se il telefono non aggiorna da solo, ricevi un avviso e ti basta toccare <strong>Aggiorna</strong>.</li>
+      <li><strong>Batteria</strong> (importante su Samsung, Xiaomi, OPPO): <strong>Impostazioni telefono → App → Obtainium → Batteria → Senza restrizioni</strong>. Se vedi un'opzione per sospendere l'app quando non la usi, disattivala.</li>
+    </ul>
+    <p class="small">Gli aggiornamenti si installano sopra la versione che hai già: i tuoi dati restano. Ogni tanto fai comunque un backup da NutriForma.</p>
+  </section>
+
+  <section class="card faq">
+    <h2>Qualcosa non va?</h2>
+    <div class="inner">
+      <h3>Il Samsung blocca l'installazione o l'aggiornamento</h3>
+      <p>È il <strong>Blocco automatico</strong>: Impostazioni → Sicurezza e privacy → Blocco automatico → disattiva, poi riprova.</p>
+    </div>
+    <div class="inner">
+      <h3>Google Play Protect dice “App non riconosciuta”</h3>
+      <p>Succede con le app che non arrivano dal Play Store. Tocca <strong>Ulteriori dettagli → Installa comunque</strong>.</p>
+    </div>
+    <div class="inner">
+      <h3>Il link non si apre da WhatsApp</h3>
+      <p>Tocca <strong>⋮ → Apri nel browser</strong> (Chrome). Controlla anche di aver già installato Obtainium (Passo 1).</p>
+    </div>
+    <div class="inner">
+      <h3>Compare “App non installata”</h3>
+      <p>Di solito c'è ancora la vecchia versione di prova, firmata in modo diverso: fai il backup, disinstallala e riprova (vedi il riquadro rosso). Se invece succede con Obtainium, usa la versione universale.</p>
+    </div>
+  </section>
+
+  <footer>
+    NutriForma funziona senza Internet e i tuoi dati restano sul telefono.
+  </footer>
+
+</main>
+<script>
+(function () {
+  var button = document.getElementById("copy-button");
+  var source = document.getElementById("repo-url");
+  var status = document.getElementById("copy-status");
+  var label = button.textContent;
+  var timer;
+
+  function show(ok) {
+    button.textContent = ok ? "Copiato!" : label;
+    status.textContent = ok ? "Link copiato." : "Copia non riuscita: tieni premuto sul link e scegli Copia.";
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      button.textContent = label;
+      status.textContent = "";
+    }, 4000);
+  }
+
+  function copyWithSelection() {
+    var field = document.createElement("textarea");
+    field.value = source.textContent;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    field.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(field);
+    show(ok);
+  }
+
+  button.addEventListener("click", function () {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(source.textContent).then(function () { show(true); }, copyWithSelection);
+    } else {
+      copyWithSelection();
+    }
+  });
+})();
+</script>
+</body>
+</html>

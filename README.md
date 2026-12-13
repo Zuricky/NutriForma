@@ -3,7 +3,7 @@
 **IT** · App Android per la dieta, **100% in italiano**, **solo offline**: nessun login, nessun server, nessun permesso INTERNET. Un solo profilo, pensato per una persona molto sportiva.
 **EN** · Android diet app, fully in Italian and fully offline (no login, no backend, no INTERNET permission). Single profile, tuned for a very sporty person.
 
-Versione corrente / current version: **1.3.0** (`versionCode 5`).
+Versione corrente / current version: **1.3.1** (`versionCode 6`).
 
 ## Cosa fa / What it does
 
@@ -71,6 +71,8 @@ Ogni settimana il generatore rispetta questi limiti (il riepilogo in Dieta li mo
 
 Serve Android 8.0 (API 26) o successivo. / Requires Android 8.0 (API 26) or newer.
 
+**Guida passo passo / step-by-step guide (IT):** <https://zuricky.github.io/NutriForma/> · [PDF](docs/Guida_Installazione_NutriForma.pdf)
+
 ### Da GitHub Releases (consigliato / recommended)
 1. **IT** · Apri la pagina **Releases** del repository dal telefono e scarica `NutriForma-v<versione>.apk` (APK di release firmato). Aprilo e, se richiesto, consenti "Installa app sconosciute" per il browser/file manager.
    **EN** · Open the repository's **Releases** page on your phone, download `NutriForma-v<version>.apk` (signed release APK), open it and allow "Install unknown apps" if asked.
@@ -116,6 +118,6 @@ Struttura / Layout: `domain/` (Kotlin puro: regole, generatore, nutrizione, IMC,
 La GitHub Action `.github/workflows/android-apk.yml`:
 
 - **Push / pull request**: esegue `testDebugUnitTest assembleDebug` e carica l'APK di debug come *artifact* (`NutriForma-debug-apk`) con i report dei test. / Runs the unit tests, builds the debug APK and uploads it as a workflow artifact.
-- **Tag `v*`** (es. `git tag v1.3.0 && git push origin v1.3.0`): esegue i test, compila l'APK di **release firmato** e lo allega a una GitHub Release (`NutriForma-v1.3.0.apk`). / Builds the signed release APK and attaches it to a GitHub Release.
+- **Tag `v*`** (es. `git tag v1.3.1 && git push origin v1.3.1`): esegue i test, compila l'APK di **release firmato** e lo allega a una GitHub Release (`NutriForma-v1.3.1.apk`). / Builds the signed release APK and attaches it to a GitHub Release.
 - Secret richiesti per la firma / required signing secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Senza tutte le variabili d'ambiente di firma l'APK `release` in locale resta non firmato. / Without all signing variables a local `release` build stays unsigned.
 - **Ogni rilascio deve aumentare sia `versionCode` sia `versionName`** in `app/build.gradle.kts` (Obtainium propone l'aggiornamento solo se la versione sale). / Every release must bump both `versionCode` and `versionName`.
